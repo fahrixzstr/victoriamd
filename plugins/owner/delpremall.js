@@ -1,0 +1,80 @@
+import config from '../../config.js'
+import { getDatabase } from '../../src/lib/victoria-database.js'
+import te from '../../src/lib/victoria-error.js'
+const pluginConfig = {
+    name: 'delpremall',
+    alias: ['delplusall', 'removepremall'],
+    category: 'owner',
+    description: 'Menghapus semua member grup dari plus',
+    usage: '.delprem all',
+    example: '.delprem all',
+    isOwner: true,
+    isplus: false,
+    isGroup: true,
+    isPrivate: false,
+    cooldown: 10,
+    energi: 0,
+    isEnabled: true
+}
+
+async function handler(m, { sock }) {
+    try {
+        const groupMeta = m.groupMetadata
+        const participants = groupMeta.participants || []
+        
+        if (participants.length === 0) {
+            return m.reply(`❌ *ɢᴀɢᴀʟ*\n\n> Tidak ada member di grup ini`)
+        }
+        
+        await m.react('🕕')
+        
+        const db = getDatabase()
+        if (!db.data.plus) db.data.plus = []
+        
+        let removedCount = 0
+        let notPremCount = 0
+        
+        for (const participant of participants) {
+            const number = participant.jid?.replace(/[^0-9]/g, '') || ''
+            if (!number) continue
+            
+            const index = db.data?.plus.indexOf(number)
+            
+            if (index === -1) {
+                notPremCount++
+                continue
+            }
+            
+            db.data.plus?.splice(index, 1)
+            const jid = number + '@s.whatsapp.net'
+            const user = db.getUser(jid)
+            if (user) {
+                user.isplus = false
+                db.setUser(jid, user)
+            }
+            
+            removedCount++
+        }
+        
+        db.save()
+        
+        await m.react('🗑️')
+        
+        await m.reply(
+            `🗑️ *ᴅᴇʟ ᴘʀᴇᴍɪᴜᴍ ᴀʟʟ*\n\n` +
+            `╭┈┈⬡「 📋 *ʜᴀsɪʟ* 」\n` +
+            `┃ 👥 ᴛᴏᴛᴀʟ ᴍᴇᴍʙᴇʀ: \`${participants.length}\`\n` +
+            `┃ ✅ ᴅɪʜᴀᴘᴜs: \`${removedCount}\`\n` +
+            `┃ ⏭️ ʙᴜᴋᴀɴ ᴘʀᴇᴍɪᴜᴍ: \`${notPremCount}\`\n` +
+            `┃ 💎 sɪsᴀ ᴘʀᴇᴍɪᴜᴍ: \`${db.data.plus.length}\`\n` +
+            `╰┈┈⬡\n\n` +
+            `> Grup: ${groupMeta.subject}`
+        )
+        
+    } catch (error) {
+        await m.react('☢')
+        await m.reply(te(m.prefix, m.command, m.pushName))
+    }
+}
+
+export { pluginConfig as config, handler }

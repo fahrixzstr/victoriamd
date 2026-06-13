@@ -1,0 +1,81 @@
+import config from '../../config.js'
+import { getDatabase } from '../../src/lib/victoria-database.js'
+const pluginConfig = {
+    name: 'cekprem',
+    alias: ['cekplus', 'preminfo'],
+    category: 'cek',
+    description: 'Cek detail status plus user',
+    usage: '.cekprem @user',
+    example: '.cekprem',
+    isOwner: false,
+    isplus: true,
+    isGroup: false,
+    isPrivate: false,
+    cooldown: 5,
+    energi: 0,
+    isEnabled: true
+}
+
+function formatDate(ts) {
+    return new Date(ts).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+async function handler(m) {
+    const db = getDatabase()
+    let targetNumber = ''
+
+    if (m.quoted) {
+        targetNumber = m.quoted.sender?.replace(/[^0-9]/g, '') || ''
+    } else if (m.mentionedJid?.length) {
+        targetNumber = m.mentionedJid[0]?.replace(/[^0-9]/g, '') || ''
+    } else if (m.args?.length) {
+        targetNumber = m.args[0].replace(/[^0-9]/g, '')
+    } else {
+        targetNumber = m.sender?.replace(/[^0-9]/g, '') || ''
+    }
+
+    if (targetNumber.startsWith('0')) targetNumber = '62' + targetNumber.slice(1)
+    if (!db.data.plus) db.data.plus = []
+
+    const premData = db.data.plus.find(p =>
+        typeof p === 'string' ? p === targetNumber : p.id === targetNumber
+    )
+    const jid = targetNumber + '@s.whatsapp.net'
+    const isConfigPrem = config.isplus(targetNumber)
+    const isConfigOwner = config.isOwner(targetNumber)
+
+    if (!premData && !isConfigPrem && !isConfigOwner) {
+        return m.reply(`❌ @${targetNumber} bukan plus`, { mentions: [jid] })
+    }
+
+    const user = db.getUser(jid)
+    const now = Date.now()
+
+    let txt = `💎 *DETAIL plus*\n\n`
+    txt += `👤 User: @${targetNumber}\n`
+
+    if (isConfigOwner) {
+        txt += `🏷️ Role: *👑 Owner (Permanent)*\n`
+    } else if (typeof premData === 'string' || !premData?.expired) {
+        txt += `🏷️ Role: *💎 plus (Permanent)*\n`
+    } else {
+        const remaining = Math.ceil((premData.expired - now) / (1000 * 60 * 60 * 24))
+        const totalDays = premData.addedAt ? Math.ceil((premData.expired - premData.addedAt) / (1000 * 60 * 60 * 24)) : '?'
+        txt += `📛 Nama: *${premData.name || 'Unknown'}*\n`
+        txt += `📅 Mulai: *${premData.addedAt ? formatDate(premData.addedAt) : 'Unknown'}*\n`
+        txt += `⏳ Expired: *${formatDate(premData.expired)}*\n`
+        txt += `🗓️ Durasi: *${totalDays} hari*\n`
+        txt += `📊 Sisa: *${remaining > 0 ? remaining + ' hari' : '⚠️ Expired'}*\n`
+    }
+
+    if (user) {
+        txt += `⚡ Energi: *${user.energi === -1 ? '∞' : (user.energi ?? 0)}*\n`
+        txt += `💰 Koin: *${user.koin === -1 ? '∞' : (user.koin ?? 0).toLocaleString('id-ID')}*\n`
+        txt += `⭐ Exp: *${(user.exp ?? 0).toLocaleString('id-ID')}*\n`
+        txt += `📊 Level: *${user.level ?? 1}*\n`
+    }
+
+    await m.reply(txt, { mentions: [jid] })
+}
+
+export { pluginConfig as config, handler }
